@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'mesh_service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _loadSavedTheme();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -23,38 +25,170 @@ class MeshTalkieApp extends StatelessWidget {
   const MeshTalkieApp({super.key});
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'MeshTalkie',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: _bg,
-        colorScheme: const ColorScheme.dark(primary: _accent),
-        splashColor: _accent.withOpacity(.08),
-        highlightColor: _accent.withOpacity(.04),
+    return ValueListenableBuilder<_MeshTheme>(
+      valueListenable: _theme,
+      builder: (context, theme, _) => MaterialApp(
+        title: 'MeshTalkie',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.dark().copyWith(
+          scaffoldBackgroundColor: _bg,
+          colorScheme: ColorScheme.dark(primary: _accent),
+          splashColor: _accent.withValues(alpha: .08),
+          highlightColor: _accent.withValues(alpha: .04),
+        ),
+        home: const SetupScreen(),
       ),
-      home: const SetupScreen(),
     );
   }
 }
 
 // ─── Palette · Crystal Glass ────────────────────────────────────────────────
-const _bg = Color(0xFF030208);
-const _surface = Color(0x14FFFFFF);
 const _surface2 = Color(0x1FFFFFFF);
 const _border = Color(0x38FFFFFF);
-const _accent = Color(0xFF9D8CFF);
-const _accentBg = Color(0x269D8CFF);
 const _green = Color(0xFF3DFFC0);
 const _greenBg = Color(0x263DFFC0);
 const _red = Color(0xFFFF5C8A);
 const _redBg = Color(0x26FF5C8A);
 const _amber = Color(0xFFFFB84D);
 const _amberBg = Color(0x26FFB84D);
-const _dim = Color(0xFF7A7396);
-const _textDim = Color(0xFFB9B2D9);
 const _text = Color(0xFFF6F3FF);
-const _violet = Color(0xFF7C5CFF);
-const _orange = Color(0xFFFF7A59);
+
+/// One customizable colour theme: background depths + the two gradient
+/// colours every glass surface, bubble and button is tinted from.
+class _MeshTheme {
+  final String name;
+  final Color bg, bgTop, bgBottom, accent, primary, secondary, textDim, dim;
+  const _MeshTheme(
+    this.name,
+    this.bg,
+    this.bgTop,
+    this.bgBottom,
+    this.accent,
+    this.primary,
+    this.secondary,
+    this.textDim,
+    this.dim,
+  );
+}
+
+const _themePresets = <_MeshTheme>[
+  _MeshTheme(
+    'Aurora Violet',
+    Color(0xFF030208),
+    Color(0xFF0B0524),
+    Color(0xFF07030A),
+    Color(0xFF9D8CFF),
+    Color(0xFF7C5CFF),
+    Color(0xFFFF7A59),
+    Color(0xFFB9B2D9),
+    Color(0xFF7A7396),
+  ),
+  _MeshTheme(
+    'Ocean Blue',
+    Color(0xFF020610),
+    Color(0xFF041A33),
+    Color(0xFF02040C),
+    Color(0xFF5CC8FF),
+    Color(0xFF1E7CFF),
+    Color(0xFF2EE6C8),
+    Color(0xFFA9C6E8),
+    Color(0xFF5F7A99),
+  ),
+  _MeshTheme(
+    'Emerald Mint',
+    Color(0xFF020A06),
+    Color(0xFF04301C),
+    Color(0xFF020806),
+    Color(0xFF4DFFB8),
+    Color(0xFF00C853),
+    Color(0xFFB2FF59),
+    Color(0xFFA9E8C6),
+    Color(0xFF5F997A),
+  ),
+  _MeshTheme(
+    'Sunset Coral',
+    Color(0xFF0D0308),
+    Color(0xFF33091F),
+    Color(0xFF0A0206),
+    Color(0xFFFF8A7A),
+    Color(0xFFFF4D6D),
+    Color(0xFFFFB84D),
+    Color(0xFFE8B2B9),
+    Color(0xFF99737A),
+  ),
+  _MeshTheme(
+    'Rose Pink',
+    Color(0xFF0D0210),
+    Color(0xFF2E0533),
+    Color(0xFF08020C),
+    Color(0xFFFF8AD8),
+    Color(0xFFD81BFF),
+    Color(0xFFFF5C8A),
+    Color(0xFFE8A9DC),
+    Color(0xFF995F8A),
+  ),
+  _MeshTheme(
+    'Mono Silver',
+    Color(0xFF050506),
+    Color(0xFF17181C),
+    Color(0xFF030304),
+    Color(0xFFD7DAE0),
+    Color(0xFF8E939E),
+    Color(0xFFF2F3F5),
+    Color(0xFFB9BCC4),
+    Color(0xFF767B85),
+  ),
+];
+
+final _theme = ValueNotifier<_MeshTheme>(_themePresets[0]);
+int _themeIndex = 0; // -1 = custom hue
+double _customHue = 262;
+
+_MeshTheme _customTheme(double hue) {
+  Color c(double h, double s, double v) =>
+      HSVColor.fromAHSV(1, h % 360, s, v).toColor();
+  return _MeshTheme(
+    'Custom',
+    c(hue, .72, .045),
+    c(hue, .82, .15),
+    c(hue, .7, .05),
+    c(hue, .42, 1),
+    c(hue, .64, 1),
+    c(hue + 55, .65, 1),
+    c(hue, .22, .9),
+    c(hue, .24, .58),
+  );
+}
+
+Future<void> _loadSavedTheme() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    _themeIndex = prefs.getInt('theme_index') ?? 0;
+    _customHue = prefs.getDouble('theme_hue') ?? 262;
+    _theme.value = _themeIndex < 0
+        ? _customTheme(_customHue)
+        : _themePresets[_themeIndex.clamp(0, _themePresets.length - 1)];
+  } catch (_) {}
+}
+
+Future<void> _applyTheme(int index, [double? hue]) async {
+  _themeIndex = index;
+  if (hue != null) _customHue = hue;
+  _theme.value = index < 0 ? _customTheme(_customHue) : _themePresets[index];
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('theme_index', _themeIndex);
+    await prefs.setDouble('theme_hue', _customHue);
+  } catch (_) {}
+}
+
+Color get _bg => _theme.value.bg;
+Color get _accent => _theme.value.accent;
+Color get _accentBg => _theme.value.accent.withValues(alpha: .15);
+Color get _dim => _theme.value.dim;
+Color get _textDim => _theme.value.textDim;
+Color get _violet => _theme.value.primary;
+Color get _orange => _theme.value.secondary;
 
 /// Crystal-glass decoration: translucent gradient fill, bright top edge,
 /// soft shadow. No per-card BackdropFilter (that re-blurs every scroll
@@ -66,17 +200,19 @@ BoxDecoration _glass({Color? tint, double radius = 20, Color? borderColor}) {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: [
-        Colors.white.withOpacity(.12),
-        base.withOpacity(.06),
-        Colors.white.withOpacity(.02),
+        Colors.white.withValues(alpha: .12),
+        base.withValues(alpha: .06),
+        Colors.white.withValues(alpha: .02),
       ],
       stops: const [0, .45, 1],
     ),
-    border: Border.all(color: borderColor ?? Colors.white.withOpacity(.20)),
+    border: Border.all(
+      color: borderColor ?? Colors.white.withValues(alpha: .20),
+    ),
     borderRadius: BorderRadius.circular(radius),
     boxShadow: [
       BoxShadow(
-        color: Colors.black.withOpacity(.22),
+        color: Colors.black.withValues(alpha: .22),
         blurRadius: 10,
         offset: const Offset(0, 4),
       ),
@@ -96,8 +232,10 @@ class _CrystalBackground extends StatelessWidget {
       children: [
         // Smooth aurora background, painted once and cached in its own
         // layer so scrolling/animations never repaint it.
-        const Positioned.fill(
-          child: RepaintBoundary(child: CustomPaint(painter: _AuroraPainter())),
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: CustomPaint(painter: _AuroraPainter(_theme.value)),
+          ),
         ),
         child,
       ],
@@ -109,13 +247,14 @@ class _CrystalBackground extends StatelessWidget {
 /// a faint indigo wash through the middle, tiny distant node dots and a
 /// gentle vignette. No grid lines.
 class _AuroraPainter extends CustomPainter {
-  const _AuroraPainter();
+  final _MeshTheme theme;
+  const _AuroraPainter(this.theme);
 
   void _blob(Canvas canvas, Offset center, double radius, Color color) {
     final rect = Rect.fromCircle(center: center, radius: radius);
     final paint = Paint()
       ..shader = RadialGradient(
-        colors: [color, color.withOpacity(0)],
+        colors: [color, color.withValues(alpha: 0)],
         stops: const [0, 1],
       ).createShader(rect);
     canvas.drawCircle(center, radius, paint);
@@ -128,27 +267,47 @@ class _AuroraPainter extends CustomPainter {
 
     // Base deep-space gradient
     final base = Paint()
-      ..shader = const LinearGradient(
+      ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF0B0524), Color(0xFF030208), Color(0xFF07030A)],
+        colors: [theme.bgTop, theme.bg, theme.bgBottom],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, base);
 
     // Aurora light blobs
-    _blob(canvas, Offset(w * .08, h * .02), w * .95, _violet.withOpacity(.30));
-    _blob(canvas, Offset(w * 1.02, h * .30), w * .80, _orange.withOpacity(.18));
+    _blob(
+      canvas,
+      Offset(w * .08, h * .02),
+      w * .95,
+      _violet.withValues(alpha: .30),
+    );
+    _blob(
+      canvas,
+      Offset(w * 1.02, h * .30),
+      w * .80,
+      _orange.withValues(alpha: .18),
+    );
     _blob(
       canvas,
       Offset(w * .55, h * .58),
       w * .90,
-      const Color(0xFF3D5AFE).withOpacity(.12),
+      theme.primary.withValues(alpha: .12),
     );
-    _blob(canvas, Offset(w * .95, h * 1.02), w * .95, _orange.withOpacity(.22));
-    _blob(canvas, Offset(w * -.05, h * .88), w * .70, _green.withOpacity(.08));
+    _blob(
+      canvas,
+      Offset(w * .95, h * 1.02),
+      w * .95,
+      _orange.withValues(alpha: .22),
+    );
+    _blob(
+      canvas,
+      Offset(w * -.05, h * .88),
+      w * .70,
+      _green.withValues(alpha: .08),
+    );
 
     // Tiny distant mesh-node dots (sparse, no lines)
-    final dot = Paint()..color = Colors.white.withOpacity(.16);
+    final dot = Paint()..color = Colors.white.withValues(alpha: .16);
     const dots = [
       (.14, .16),
       (.82, .12),
@@ -170,14 +329,15 @@ class _AuroraPainter extends CustomPainter {
     // Vignette to settle the edges
     final vignette = Paint()
       ..shader = RadialGradient(
-        colors: [Colors.transparent, Colors.black.withOpacity(.38)],
+        colors: [Colors.transparent, Colors.black.withValues(alpha: .38)],
         stops: const [.62, 1],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, vignette);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _AuroraPainter oldDelegate) =>
+      oldDelegate.theme != theme;
 }
 
 /// Real frosted blur for fixed bars only (header, tab bar, input bar).
@@ -206,15 +366,15 @@ class _GlassBar extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withOpacity(.10),
-            const Color(0xFF0D0820).withOpacity(.85),
+            Colors.white.withValues(alpha: .10),
+            const Color(0xFF0D0820).withValues(alpha: .85),
           ],
         ),
-        border: Border.all(color: Colors.white.withOpacity(.18)),
+        border: Border.all(color: Colors.white.withValues(alpha: .18)),
         borderRadius: borderRadius,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(.30),
+            color: Colors.black.withValues(alpha: .30),
             blurRadius: 12,
             offset: const Offset(0, 5),
           ),
@@ -313,8 +473,19 @@ class _SetupScreenState extends State<SetupScreen> {
   NodeRole _role = NodeRole.public;
   String? _error;
 
+  void _onThemeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _theme.addListener(_onThemeChanged);
+  }
+
   @override
   void dispose() {
+    _theme.removeListener(_onThemeChanged);
     _nameCtrl.dispose();
     _meshIdCtrl.dispose();
     _passCtrl.dispose();
@@ -340,14 +511,14 @@ class _SetupScreenState extends State<SetupScreen> {
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
-        pageBuilder: (_, a, __) => HomeScreen(
+        pageBuilder: (_, a, _) => HomeScreen(
           nodeName: name,
           role: _role,
           meshId: meshId,
           password: pass,
         ),
         transitionDuration: const Duration(milliseconds: 430),
-        transitionsBuilder: (_, a, __, child) {
+        transitionsBuilder: (_, a, _, child) {
           final curve = CurvedAnimation(parent: a, curve: Curves.easeOutQuint);
           return FadeTransition(
             opacity: curve,
@@ -422,14 +593,16 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
                     ),
                     const Spacer(),
+                    const _ThemeButton(),
+                    SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(
+                      padding: EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 5,
                       ),
                       decoration: _glass(tint: _orange, radius: 999),
                       child: Text(
-                        'v3.8.2',
+                        'v3.9.2',
                         style: GoogleFonts.shareTechMono(
                           color: _orange,
                           fontSize: 11,
@@ -447,7 +620,7 @@ class _SetupScreenState extends State<SetupScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ShaderMask(
-                        shaderCallback: (r) => const LinearGradient(
+                        shaderCallback: (r) => LinearGradient(
                           colors: [_accent, _orange],
                         ).createShader(r),
                         child: Text(
@@ -469,7 +642,7 @@ class _SetupScreenState extends State<SetupScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      SizedBox(height: 12),
                       Text(
                         'Offline mesh chat over Bluetooth & Wi-Fi. '
                         'No SIM, no server, no internet — just phones '
@@ -506,7 +679,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 ),
                 const SizedBox(height: 14),
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
+                  duration: Duration(milliseconds: 260),
                   child: Text(
                     _modeHint,
                     key: ValueKey(_role),
@@ -521,9 +694,9 @@ class _SetupScreenState extends State<SetupScreen> {
 
                 // Form card
                 _FadeSlideIn(
-                  delay: const Duration(milliseconds: 120),
+                  delay: Duration(milliseconds: 120),
                   child: Container(
-                    padding: const EdgeInsets.all(18),
+                    padding: EdgeInsets.all(18),
                     decoration: _glass(tint: _violet, radius: 28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -577,18 +750,18 @@ class _SetupScreenState extends State<SetupScreen> {
                           child: Container(
                             height: 56,
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
+                              gradient: LinearGradient(
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
                                 colors: [_violet, _orange],
                               ),
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(
-                                color: Colors.white.withOpacity(.4),
+                                color: Colors.white.withValues(alpha: .4),
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: _violet.withOpacity(.45),
+                                  color: _violet.withValues(alpha: .45),
                                   blurRadius: 11,
                                   offset: const Offset(0, 8),
                                 ),
@@ -669,21 +842,21 @@ class _SetupScreenState extends State<SetupScreen> {
           _error = null;
         }),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+          duration: Duration(milliseconds: 300),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(vertical: 11),
+          padding: EdgeInsets.symmetric(vertical: 11),
           decoration: BoxDecoration(
-            gradient: sel
-                ? const LinearGradient(colors: [_violet, _orange])
-                : null,
+            gradient: sel ? LinearGradient(colors: [_violet, _orange]) : null,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: sel ? Colors.white.withOpacity(.4) : Colors.transparent,
+              color: sel
+                  ? Colors.white.withValues(alpha: .4)
+                  : Colors.transparent,
             ),
             boxShadow: sel
                 ? [
                     BoxShadow(
-                      color: _violet.withOpacity(.4),
+                      color: _violet.withValues(alpha: .4),
                       blurRadius: 8,
                       offset: const Offset(0, 5),
                     ),
@@ -694,7 +867,7 @@ class _SetupScreenState extends State<SetupScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: 16, color: sel ? Colors.white : _textDim),
-              const SizedBox(width: 6),
+              SizedBox(width: 6),
               Text(
                 label,
                 style: GoogleFonts.oxanium(
@@ -713,7 +886,7 @@ class _SetupScreenState extends State<SetupScreen> {
   Widget _footerLink(String label, VoidCallback onTap) => _Pressable(
     onTap: onTap,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       child: Text(
         label,
         style: GoogleFonts.shareTechMono(color: _textDim, fontSize: 12),
@@ -728,7 +901,7 @@ class _SetupScreenState extends State<SetupScreen> {
         backgroundColor: const Color(0xE60D0820),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: Colors.white.withOpacity(.25)),
+          side: BorderSide(color: Colors.white.withValues(alpha: .25)),
         ),
         title: Text(
           title,
@@ -748,7 +921,7 @@ class _SetupScreenState extends State<SetupScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('CLOSE', style: TextStyle(color: _accent)),
+            child: Text('CLOSE', style: TextStyle(color: _accent)),
           ),
         ],
       ),
@@ -774,10 +947,10 @@ class _SetupScreenState extends State<SetupScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 7),
+        SizedBox(height: 7),
         Container(
           decoration: _glass(radius: 18),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: EdgeInsets.symmetric(horizontal: 14),
           child: Row(
             children: [
               Icon(icon, size: 16, color: _accent),
@@ -863,29 +1036,38 @@ class _HomeScreenState extends State<HomeScreen>
     _mesh.addListener(() {
       if (mounted) setState(() {});
     });
+    _theme.addListener(_onThemeChanged);
 
     _addSys('FABRIC: ${widget.meshId}');
     _addSys('ROLE: ${widget.role.name.toUpperCase()}');
     _addSys('Tap START to connect');
   }
 
+  void _onThemeChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onTabChanged() {
     if (_tabCtrl.indexIsChanging) return;
     if (_tabCtrl.index == 0) setState(() => _broadcastUnread = 0);
-    if (_tabCtrl.index == 1 && _chatTarget != null)
+    if (_tabCtrl.index == 1 && _chatTarget != null) {
       setState(() => _unread.remove(_chatTarget));
+    }
     setState(() {});
   }
 
   @override
   void dispose() {
+    _theme.removeListener(_onThemeChanged);
     _mesh.stop();
     _tabCtrl.removeListener(_onTabChanged);
     _tabCtrl.dispose();
     _broadcastCtrl.dispose();
     _privateCtrl.dispose();
     _broadcastScroll.dispose();
-    for (final sc in _chatScrolls.values) sc.dispose();
+    for (final sc in _chatScrolls.values) {
+      sc.dispose();
+    }
     super.dispose();
   }
 
@@ -964,7 +1146,7 @@ class _HomeScreenState extends State<HomeScreen>
           backgroundColor: const Color(0xCC10182E),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
-            side: BorderSide(color: _red.withOpacity(.3)),
+            side: BorderSide(color: _red.withValues(alpha: .3)),
           ),
           title: Text(
             'Access Denied',
@@ -1008,7 +1190,7 @@ class _HomeScreenState extends State<HomeScreen>
         backgroundColor: const Color(0xCC10182E),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: BorderSide(color: _amber.withOpacity(.4)),
+          side: BorderSide(color: _amber.withValues(alpha: .4)),
         ),
         title: Row(
           children: [
@@ -1042,7 +1224,7 @@ class _HomeScreenState extends State<HomeScreen>
                 decoration: BoxDecoration(
                   color: _amberBg,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _amber.withOpacity(.3)),
+                  border: Border.all(color: _amber.withValues(alpha: .3)),
                 ),
                 child: Text(
                   'Go to:\nSettings → Apps → MeshTalkie → Permissions',
@@ -1244,13 +1426,13 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
             child: Container(
-              padding: const EdgeInsets.all(8),
+              padding: EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: _surface2,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: _border),
               ),
-              child: const Icon(Icons.home_rounded, color: _textDim, size: 18),
+              child: Icon(Icons.home_rounded, color: _textDim, size: 18),
             ),
           ),
           const SizedBox(width: 12),
@@ -1299,7 +1481,7 @@ class _HomeScreenState extends State<HomeScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
                   color: _amberBg,
-                  border: Border.all(color: _amber.withOpacity(.4)),
+                  border: Border.all(color: _amber.withValues(alpha: .4)),
                   borderRadius: BorderRadius.circular(5),
                 ),
                 child: Row(
@@ -1405,7 +1587,7 @@ class _HomeScreenState extends State<HomeScreen>
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               Expanded(
                 child: Text(
                   '${_mesh.approvedNodes.length} nodes · '
@@ -1426,12 +1608,12 @@ class _HomeScreenState extends State<HomeScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.delete_sweep_rounded,
                         size: 15,
                         color: _textDim,
                       ),
-                      const SizedBox(width: 4),
+                      SizedBox(width: 4),
                       Text(
                         'CLEAR',
                         style: GoogleFonts.oxanium(
@@ -1503,7 +1685,7 @@ class _HomeScreenState extends State<HomeScreen>
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               Text(
                 'PRIVATE CHATS',
                 style: GoogleFonts.oxanium(
@@ -1513,7 +1695,7 @@ class _HomeScreenState extends State<HomeScreen>
                   letterSpacing: 1,
                 ),
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: 6),
               Text(
                 'select a node',
                 style: GoogleFonts.shareTechMono(color: _textDim, fontSize: 10),
@@ -1531,7 +1713,7 @@ class _HomeScreenState extends State<HomeScreen>
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.all(12),
                   itemCount: nodes.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, i) {
                     final node = nodes[i];
                     final unread = _unread[node] ?? 0;
@@ -1575,19 +1757,19 @@ class _HomeScreenState extends State<HomeScreen>
               GestureDetector(
                 onTap: () => setState(() => _chatTarget = null),
                 child: Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: _accentBg,
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.arrow_back_ios_rounded,
                     size: 13,
                     color: _accent,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: 12),
               _NodeAvatar(name: node, size: 32, color: _accent),
               const SizedBox(width: 10),
               Expanded(
@@ -1603,12 +1785,8 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     Row(
                       children: [
-                        const Icon(
-                          Icons.lock_rounded,
-                          size: 9,
-                          color: _textDim,
-                        ),
-                        const SizedBox(width: 3),
+                        Icon(Icons.lock_rounded, size: 9, color: _textDim),
+                        SizedBox(width: 3),
                         Text(
                           'end-to-end encrypted',
                           style: GoogleFonts.shareTechMono(
@@ -1630,7 +1808,7 @@ class _HomeScreenState extends State<HomeScreen>
                     _unread.remove(node);
                   }),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.delete_sweep_rounded,
                   size: 18,
                   color: _textDim,
@@ -1698,11 +1876,11 @@ class _HomeScreenState extends State<HomeScreen>
           margin: const EdgeInsets.only(bottom: 14),
           decoration: BoxDecoration(
             color: _mesh.isRunning && _mesh.joinApproved
-                ? _greenBg.withOpacity(.4)
+                ? _greenBg.withValues(alpha: .4)
                 : _surface2,
             border: Border.all(
               color: _mesh.isRunning && _mesh.joinApproved
-                  ? _green.withOpacity(.3)
+                  ? _green.withValues(alpha: .3)
                   : _border,
             ),
             borderRadius: BorderRadius.circular(16),
@@ -1762,9 +1940,9 @@ class _HomeScreenState extends State<HomeScreen>
                   value: '${_mesh.peerMap.length}',
                   color: _green,
                 ),
-                const SizedBox(width: 2),
+                SizedBox(width: 2),
                 Container(width: 1, height: 28, color: _border),
-                const SizedBox(width: 2),
+                SizedBox(width: 2),
                 _MeshStat(
                   label: 'TOTAL',
                   value: '${_mesh.approvedNodes.length}',
@@ -1778,9 +1956,9 @@ class _HomeScreenState extends State<HomeScreen>
                   value: '${pending.length}',
                   color: _amber,
                 ),
-                const SizedBox(width: 2),
+                SizedBox(width: 2),
                 Container(width: 1, height: 28, color: _border),
-                const SizedBox(width: 2),
+                SizedBox(width: 2),
                 _MeshStat(label: 'TTL', value: '${15}', color: _textDim),
               ],
             ),
@@ -1830,7 +2008,7 @@ class _HomeScreenState extends State<HomeScreen>
               ? 'direct · ${altCount > 0 ? "$altCount alt path${altCount > 1 ? "s" : ""}" : "no alt"}'
               : '$hops hop${hops != 1 ? "s" : ""} · ${altCount > 0 ? "$altCount alt" : "single path"}';
           return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: EdgeInsets.only(bottom: 8),
             child: _NodeInfoCard(
               name: node,
               badge: isDirect ? 'DIRECT' : '${hops}HOP',
@@ -1876,17 +2054,17 @@ class _HomeScreenState extends State<HomeScreen>
         children: [
           if (isPrivate) ...[
             const Icon(Icons.lock_rounded, size: 13, color: _green),
-            const SizedBox(width: 6),
+            SizedBox(width: 6),
           ],
           Expanded(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: EdgeInsets.symmetric(horizontal: 14),
               decoration: _glass(
                 tint: isPrivate ? _green : _accent,
                 radius: 999,
                 borderColor: enabled
-                    ? Colors.white.withOpacity(.30)
-                    : Colors.white.withOpacity(.12),
+                    ? Colors.white.withValues(alpha: .30)
+                    : Colors.white.withValues(alpha: .12),
               ),
               child: TextField(
                 controller: ctrl,
@@ -1926,13 +2104,13 @@ class _HomeScreenState extends State<HomeScreen>
                             : [_accent, _violet],
                       )
                     : null,
-                color: enabled ? null : Colors.white.withOpacity(.08),
-                border: Border.all(color: Colors.white.withOpacity(.35)),
+                color: enabled ? null : Colors.white.withValues(alpha: .08),
+                border: Border.all(color: Colors.white.withValues(alpha: .35)),
                 boxShadow: enabled
                     ? [
                         BoxShadow(
-                          color: (isPrivate ? _green : _accent).withOpacity(
-                            .38,
+                          color: (isPrivate ? _green : _accent).withValues(
+                            alpha: .38,
                           ),
                           blurRadius: 8,
                           offset: const Offset(0, 5),
@@ -1957,7 +2135,7 @@ class _HomeScreenState extends State<HomeScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon ?? Icons.chat_bubble_outline_rounded, color: _dim, size: 36),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         Text(
           msg,
           style: GoogleFonts.shareTechMono(color: _textDim, fontSize: 12),
@@ -1970,121 +2148,6 @@ class _HomeScreenState extends State<HomeScreen>
 // ═════════════════════════════════════════════════════════════════════════════
 // Top-level widget classes (NOT methods — this was the original bug)
 // ═════════════════════════════════════════════════════════════════════════════
-
-class _RoleButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String description;
-  final Color color;
-  final Color bgColor;
-  final VoidCallback onTap;
-
-  const _RoleButton({
-    required this.icon,
-    required this.label,
-    required this.description,
-    required this.color,
-    required this.bgColor,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _Pressable(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: _glass(
-          tint: color,
-          radius: 22,
-          borderColor: color.withOpacity(.45),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [color.withOpacity(.55), color.withOpacity(.18)],
-                ),
-                border: Border.all(color: Colors.white.withOpacity(.35)),
-                boxShadow: [
-                  BoxShadow(
-                    color: color.withOpacity(.30),
-                    blurRadius: 14,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-              child: Icon(icon, color: Colors.white, size: 21),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              label,
-              style: GoogleFonts.oxanium(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              description,
-              style: GoogleFonts.shareTechMono(
-                color: _textDim,
-                fontSize: 9.5,
-                height: 1.45,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _SmallButton({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _Pressable(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: _glass(radius: 999),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 14, color: _textDim),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.shareTechMono(
-                color: _textDim,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class _StartStopButton extends StatelessWidget {
   final bool isRunning, isStarting;
@@ -2114,13 +2177,13 @@ class _StartStopButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [col.withOpacity(.42), col.withOpacity(.16)],
+            colors: [col.withValues(alpha: .42), col.withValues(alpha: .16)],
           ),
-          border: Border.all(color: Colors.white.withOpacity(.38)),
+          border: Border.all(color: Colors.white.withValues(alpha: .38)),
           borderRadius: BorderRadius.circular(999),
           boxShadow: [
             BoxShadow(
-              color: col.withOpacity(.28),
+              color: col.withValues(alpha: .28),
               blurRadius: 14,
               offset: const Offset(0, 4),
             ),
@@ -2171,13 +2234,13 @@ class _RoleBadge extends StatelessWidget {
     final bg = role == NodeRole.host
         ? _amberBg
         : role == NodeRole.public
-        ? _greenBg.withOpacity(.3)
+        ? _greenBg.withValues(alpha: .3)
         : _accentBg;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: bg,
-        border: Border.all(color: color.withOpacity(.3)),
+        border: Border.all(color: color.withValues(alpha: .3)),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
@@ -2205,7 +2268,7 @@ class _WaitingOverlay extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
           child: Container(
-            color: _bg.withOpacity(.80),
+            color: _bg.withValues(alpha: .80),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -2220,9 +2283,9 @@ class _WaitingOverlay extends StatelessWidget {
                     letterSpacing: 1.5,
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 40),
+                  padding: EdgeInsets.symmetric(horizontal: 40),
                   child: Text(
                     status,
                     style: GoogleFonts.shareTechMono(
@@ -2242,7 +2305,7 @@ class _WaitingOverlay extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: _redBg,
-                      border: Border.all(color: _red.withOpacity(.45)),
+                      border: Border.all(color: _red.withValues(alpha: .45)),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -2294,19 +2357,19 @@ class _PulseIconState extends State<_PulseIcon>
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _ctrl,
-    builder: (_, __) => Container(
+    builder: (_, _) => Container(
       width: 64,
       height: 64,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: widget.color.withOpacity(.1 + _ctrl.value * .1),
+        color: widget.color.withValues(alpha: .1 + _ctrl.value * .1),
         border: Border.all(
-          color: widget.color.withOpacity(.3 + _ctrl.value * .3),
+          color: widget.color.withValues(alpha: .3 + _ctrl.value * .3),
           width: 2,
         ),
         boxShadow: [
           BoxShadow(
-            color: widget.color.withOpacity(_ctrl.value * .2),
+            color: widget.color.withValues(alpha: _ctrl.value * .2),
             blurRadius: 15,
             spreadRadius: 2,
           ),
@@ -2345,7 +2408,7 @@ class _RadarAnimationState extends State<_RadarAnimation>
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _ctrl,
-    builder: (_, __) => SizedBox(
+    builder: (_, _) => SizedBox(
       width: 120,
       height: 120,
       child: Stack(
@@ -2359,7 +2422,7 @@ class _RadarAnimationState extends State<_RadarAnimation>
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: widget.color.withOpacity(1 - p),
+                  color: widget.color.withValues(alpha: 1 - p),
                   width: 2,
                 ),
               ),
@@ -2425,20 +2488,20 @@ class _Bubble extends StatelessWidget {
                     ),
                   ),
                   if (!msg.isBroadcast) ...[
-                    const SizedBox(width: 4),
-                    const Icon(Icons.lock_rounded, size: 9, color: _textDim),
+                    SizedBox(width: 4),
+                    Icon(Icons.lock_rounded, size: 9, color: _textDim),
                   ],
                 ],
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+              padding: EdgeInsets.symmetric(horizontal: 15, vertical: 11),
               decoration: _glass(
                 tint: isMe ? _accent : _violet,
                 radius: 20,
                 borderColor: isMe
-                    ? _accent.withOpacity(.45)
-                    : Colors.white.withOpacity(.26),
+                    ? _accent.withValues(alpha: .45)
+                    : Colors.white.withValues(alpha: .26),
               ),
               child: Text(
                 msg.content,
@@ -2450,7 +2513,7 @@ class _Bubble extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -2459,7 +2522,7 @@ class _Bubble extends StatelessWidget {
                     style: GoogleFonts.shareTechMono(color: _dim, fontSize: 9),
                   ),
                   if (isMe) ...[
-                    const SizedBox(width: 4),
+                    SizedBox(width: 4),
                     Icon(
                       msg.delivered
                           ? Icons.done_all_rounded
@@ -2507,20 +2570,30 @@ class _TabItem extends StatelessWidget {
           curve: Curves.easeOutCubic,
         ),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+          duration: Duration(milliseconds: 300),
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             gradient: sel
                 ? LinearGradient(
-                    colors: [_accent.withOpacity(.38), _green.withOpacity(.26)],
+                    colors: [
+                      _accent.withValues(alpha: .38),
+                      _green.withValues(alpha: .26),
+                    ],
                   )
                 : null,
             border: Border.all(
-              color: sel ? Colors.white.withOpacity(.38) : Colors.transparent,
+              color: sel
+                  ? Colors.white.withValues(alpha: .38)
+                  : Colors.transparent,
             ),
             borderRadius: BorderRadius.circular(999),
             boxShadow: sel
-                ? [BoxShadow(color: _accent.withOpacity(.22), blurRadius: 14)]
+                ? [
+                    BoxShadow(
+                      color: _accent.withValues(alpha: .22),
+                      blurRadius: 14,
+                    ),
+                  ]
                 : null,
           ),
           child: Column(
@@ -2532,7 +2605,7 @@ class _TabItem extends StatelessWidget {
                   Icon(icon, size: 21, color: sel ? Colors.white : _textDim),
                 ],
               ),
-              const SizedBox(height: 3),
+              SizedBox(height: 3),
               Text(
                 label,
                 style: GoogleFonts.oxanium(
@@ -2593,12 +2666,12 @@ class _NodeAvatar extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [color.withOpacity(.55), color.withOpacity(.16)],
+          colors: [color.withValues(alpha: .55), color.withValues(alpha: .16)],
         ),
-        border: Border.all(color: Colors.white.withOpacity(.38)),
+        border: Border.all(color: Colors.white.withValues(alpha: .38)),
         boxShadow: [
           BoxShadow(
-            color: color.withOpacity(.28),
+            color: color.withValues(alpha: .28),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -2633,13 +2706,13 @@ class _NodeChatTile extends StatelessWidget {
   Widget build(BuildContext context) => _Pressable(
     onTap: onTap,
     child: Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(14),
       decoration: _glass(
         tint: _accent,
         radius: 20,
         borderColor: unread > 0
-            ? _accent.withOpacity(.55)
-            : Colors.white.withOpacity(.26),
+            ? _accent.withValues(alpha: .55)
+            : Colors.white.withValues(alpha: .26),
       ),
       child: Row(
         children: [
@@ -2708,7 +2781,7 @@ class _NodeInfoCard extends StatelessWidget {
     decoration: _glass(
       tint: badgeColor,
       radius: 20,
-      borderColor: badgeColor.withOpacity(.35),
+      borderColor: badgeColor.withValues(alpha: .35),
     ),
     child: Row(
       children: [
@@ -2731,8 +2804,10 @@ class _NodeInfoCard extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: badgeColor.withOpacity(.1),
-                      border: Border.all(color: badgeColor.withOpacity(.3)),
+                      color: badgeColor.withValues(alpha: .1),
+                      border: Border.all(
+                        color: badgeColor.withValues(alpha: .3),
+                      ),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
@@ -2744,7 +2819,7 @@ class _NodeInfoCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6),
                   Text(
                     status,
                     style: GoogleFonts.shareTechMono(
@@ -2763,11 +2838,7 @@ class _NodeInfoCard extends StatelessWidget {
             children: [
               if (onMessage != null)
                 IconButton(
-                  icon: const Icon(
-                    Icons.chat_rounded,
-                    color: _accent,
-                    size: 18,
-                  ),
+                  icon: Icon(Icons.chat_rounded, color: _accent, size: 18),
                   onPressed: onMessage,
                 ),
               if (onKick != null)
@@ -2800,7 +2871,7 @@ class _PendingRequestCard extends StatelessWidget {
     decoration: _glass(
       tint: _amber,
       radius: 20,
-      borderColor: _amber.withOpacity(.5),
+      borderColor: _amber.withValues(alpha: .5),
     ),
     child: Row(
       children: [
@@ -2851,7 +2922,7 @@ class _JoinRequestDialog extends StatelessWidget {
     backgroundColor: const Color(0xCC10182E),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(24),
-      side: BorderSide(color: _amber.withOpacity(.3)),
+      side: BorderSide(color: _amber.withValues(alpha: .3)),
     ),
     child: Padding(
       padding: const EdgeInsets.all(24),
@@ -2868,7 +2939,7 @@ class _JoinRequestDialog extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Text(
             peer.nodeName,
             style: GoogleFonts.shareTechMono(
@@ -2885,7 +2956,7 @@ class _JoinRequestDialog extends StatelessWidget {
                   onPressed: onReject,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: _red,
-                    side: BorderSide(color: _red.withOpacity(.4)),
+                    side: BorderSide(color: _red.withValues(alpha: .4)),
                   ),
                   child: const Text('REJECT'),
                 ),
@@ -2897,7 +2968,7 @@ class _JoinRequestDialog extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _greenBg,
                     foregroundColor: _green,
-                    side: BorderSide(color: _green.withOpacity(.4)),
+                    side: BorderSide(color: _green.withValues(alpha: .4)),
                   ),
                   child: const Text('APPROVE'),
                 ),
@@ -2941,7 +3012,7 @@ class _ConfirmDialog extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           Text(
             message,
             style: GoogleFonts.shareTechMono(
@@ -2974,9 +3045,9 @@ class _ConfirmDialog extends StatelessWidget {
                     onConfirm();
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: confirmColor.withOpacity(.15),
+                    backgroundColor: confirmColor.withValues(alpha: .15),
                     foregroundColor: confirmColor,
-                    side: BorderSide(color: confirmColor.withOpacity(.4)),
+                    side: BorderSide(color: confirmColor.withValues(alpha: .4)),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -2997,13 +3068,13 @@ class _ConfirmDialog extends StatelessWidget {
 
 class _SectionHeader extends StatelessWidget {
   final String text;
-  final Color color;
-  const _SectionHeader(this.text, {this.color = _textDim});
+  final Color? color;
+  const _SectionHeader(this.text, {this.color});
   @override
   Widget build(BuildContext context) => Text(
     text,
     style: GoogleFonts.oxanium(
-      color: color,
+      color: color ?? _textDim,
       fontSize: 10,
       fontWeight: FontWeight.w700,
       letterSpacing: 1.5,
@@ -3040,7 +3111,7 @@ class _AnimatedDotState extends State<_AnimatedDot>
 
   @override
   Widget build(BuildContext context) => !widget.active
-      ? const SizedBox(
+      ? SizedBox(
           width: 8,
           height: 8,
           child: DecoratedBox(
@@ -3049,7 +3120,7 @@ class _AnimatedDotState extends State<_AnimatedDot>
         )
       : AnimatedBuilder(
           animation: _anim,
-          builder: (_, __) => Container(
+          builder: (_, _) => Container(
             width: 8,
             height: 8,
             decoration: BoxDecoration(
@@ -3057,7 +3128,7 @@ class _AnimatedDotState extends State<_AnimatedDot>
               color: _green,
               boxShadow: [
                 BoxShadow(
-                  color: _green.withOpacity(_anim.value),
+                  color: _green.withValues(alpha: _anim.value),
                   blurRadius: 6,
                 ),
               ],
@@ -3098,6 +3169,234 @@ class _MeshStat extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Palette button that opens the theme customizer.
+class _ThemeButton extends StatelessWidget {
+  const _ThemeButton();
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        showModalBottomSheet(
+          context: context,
+          backgroundColor: Colors.transparent,
+          isScrollControlled: true,
+          builder: (_) => const _ThemeSheet(),
+        );
+      },
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [_violet, _orange]),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withValues(alpha: .35)),
+          boxShadow: [
+            BoxShadow(
+              color: _violet.withValues(alpha: .45),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: const Icon(Icons.palette_rounded, color: Colors.white, size: 18),
+      ),
+    );
+  }
+}
+
+/// Crystal-glass theme customizer: 6 presets + a custom colour slider.
+/// Applies instantly to the whole app and is remembered on restart.
+class _ThemeSheet extends StatefulWidget {
+  const _ThemeSheet();
+  @override
+  State<_ThemeSheet> createState() => _ThemeSheetState();
+}
+
+class _ThemeSheetState extends State<_ThemeSheet> {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: EdgeInsets.fromLTRB(12, 0, 12, 12),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * .88,
+      ),
+      padding: EdgeInsets.fromLTRB(20, 14, 20, 24),
+      decoration: _glass(
+        tint: _violet,
+        radius: 28,
+      ).copyWith(color: _bg.withValues(alpha: .92)),
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .28),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            SizedBox(height: 16),
+            Text(
+              'Customize theme',
+              style: GoogleFonts.oxanium(
+                color: _text,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              'Tap a theme — it applies everywhere, instantly.',
+              style: GoogleFonts.shareTechMono(color: _textDim, fontSize: 11),
+            ),
+            const SizedBox(height: 18),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _themePresets.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: .92,
+              ),
+              itemBuilder: (context, i) {
+                final t = _themePresets[i];
+                final selected = _themeIndex == i;
+                return GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    _applyTheme(i);
+                    setState(() {});
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutBack,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [t.bgTop, t.bg],
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: selected
+                            ? t.accent
+                            : Colors.white.withValues(alpha: .14),
+                        width: selected ? 2 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [t.primary, t.secondary],
+                            ),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: t.primary.withValues(alpha: .55),
+                                blurRadius: 12,
+                              ),
+                            ],
+                          ),
+                          child: selected
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          t.name,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.oxanium(
+                            color: _text,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            SizedBox(height: 20),
+            Row(
+              children: [
+                Icon(Icons.color_lens_rounded, color: _accent, size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  'Custom colour',
+                  style: GoogleFonts.oxanium(
+                    color: _text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Spacer(),
+                if (_themeIndex < 0)
+                  Text(
+                    'ACTIVE',
+                    style: GoogleFonts.shareTechMono(
+                      color: _accent,
+                      fontSize: 10,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Container(
+              height: 14,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                gradient: LinearGradient(
+                  colors: [
+                    for (var h = 0; h <= 360; h += 30)
+                      HSVColor.fromAHSV(1, h.toDouble(), .8, 1).toColor(),
+                  ],
+                ),
+              ),
+            ),
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 2,
+                activeTrackColor: Colors.transparent,
+                inactiveTrackColor: Colors.transparent,
+                thumbColor: _accent,
+                overlayColor: _accent.withValues(alpha: .18),
+              ),
+              child: Slider(
+                value: _customHue,
+                min: 0,
+                max: 360,
+                onChanged: (v) {
+                  _applyTheme(-1, v);
+                  setState(() {});
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _KickedScreen extends StatelessWidget {

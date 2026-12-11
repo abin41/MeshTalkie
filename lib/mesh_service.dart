@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nearby_connections/nearby_connections.dart';
@@ -446,8 +444,9 @@ class MeshService extends ChangeNotifier {
     if (_peerMap.length >= _maxDirectPeers ||
         _connecting.contains(id) ||
         _peerMap.containsKey(id) ||
-        _rejectedEndpoints.contains(id))
+        _rejectedEndpoints.contains(id)) {
       return;
+    }
     _connecting.add(id);
     try {
       await _nearby.requestConnection(
@@ -468,7 +467,7 @@ class MeshService extends ChangeNotifier {
 
   void _onConnectionInitiated(String id, ConnectionInfo info) {
     if (_peerMap.length >= _maxDirectPeers + 2) {
-      _nearby.rejectConnection(id).catchError((_) {});
+      _nearby.rejectConnection(id).catchError((_) => false);
       return;
     }
     _nearby.acceptConnection(id, onPayLoadRecieved: _onPayloadReceived);
@@ -516,7 +515,7 @@ class MeshService extends ChangeNotifier {
     if (_isRunning) {
       _reconnectTimer?.cancel();
       _reconnectTimer = Timer(Duration(seconds: _reconnectDelaySec), () {
-        if (_isRunning)
+        if (_isRunning) {
           _nearby
               .stopDiscovery()
               .then(
@@ -528,7 +527,8 @@ class MeshService extends ChangeNotifier {
                   serviceId: _serviceId,
                 ),
               )
-              .catchError((_) {});
+              .catchError((_) => false);
+        }
       });
     }
   }
@@ -542,8 +542,9 @@ class MeshService extends ChangeNotifier {
       if (_seenIDTime.containsKey(msgId)) return;
       _seenIDTime[msgId] = DateTime.now();
       _seenIDs.add(msgId);
-      if (_seenIDs.length > _cacheSize)
+      if (_seenIDs.length > _cacheSize) {
         _seenIDTime.remove(_seenIDs.removeAt(0));
+      }
 
       final from = json['from'],
           to = json['to'],
@@ -566,8 +567,9 @@ class MeshService extends ChangeNotifier {
         );
         _forwardPacket(relay, from: epId, to: to);
       }
-      if (to == null || to == nodeName)
+      if (to == null || to == nodeName) {
         _handleLocalMessage(from, to, type, content, msgId, hops, epId);
+      }
     } catch (_) {}
   }
 
@@ -577,12 +579,16 @@ class MeshService extends ChangeNotifier {
     required String? to,
   }) {
     if (to == null) {
-      for (var ep in _peerMap.keys)
-        if (ep != from) _nearby.sendBytesPayload(ep, bytes).catchError((_) {});
+      for (var ep in _peerMap.keys) {
+        if (ep != from) {
+          _nearby.sendBytesPayload(ep, bytes).catchError((_) => false);
+        }
+      }
     } else {
       final route = _routingTable[to];
-      if (route != null)
-        _nearby.sendBytesPayload(route.bestVia, bytes).catchError((_) {});
+      if (route != null) {
+        _nearby.sendBytesPayload(route.bestVia, bytes).catchError((_) => false);
+      }
     }
   }
 
@@ -713,9 +719,9 @@ class MeshService extends ChangeNotifier {
       final peer = _peerMap[epId];
       if (peer != null) {
         peer.nodeName = reqName;
-        if (role != NodeRole.host)
+        if (role != NodeRole.host) {
           approveJoin(peer);
-        else {
+        } else {
           _pendingRequests.add(peer);
           onJoinRequest?.call(peer);
         }
@@ -725,9 +731,9 @@ class MeshService extends ChangeNotifier {
 
   void _syncNodes(String data) {
     try {
-      (jsonDecode(data) as List).forEach(
-        (n) => _approvedNodes.add(n.toString()),
-      );
+      for (var n in (jsonDecode(data) as List)) {
+        _approvedNodes.add(n.toString());
+      }
       _notifySafe();
     } catch (_) {}
   }
@@ -756,7 +762,7 @@ class MeshService extends ChangeNotifier {
       content: 'No',
       ttl: 1,
     );
-    _nearby.disconnectFromEndpoint(peer.endpointId).catchError((_) {});
+    _nearby.disconnectFromEndpoint(peer.endpointId).catchError((_) => false);
   }
 
   Future<void> kickNode(String target) async {
@@ -783,8 +789,9 @@ class MeshService extends ChangeNotifier {
       content: text,
       ttl: _maxTTL,
     );
-    for (var ep in _peerMap.keys)
-      _nearby.sendBytesPayload(ep, packet).catchError((_) {});
+    for (var ep in _peerMap.keys) {
+      _nearby.sendBytesPayload(ep, packet).catchError((_) => false);
+    }
   }
 
   Future<bool> sendPrivateText(String to, String text) async {
@@ -805,7 +812,7 @@ class MeshService extends ChangeNotifier {
 
   void _sendAck(String msgId, String to) {
     final route = _routingTable[to];
-    if (route != null)
+    if (route != null) {
       _nearby
           .sendBytesPayload(
             route.bestVia,
@@ -816,7 +823,8 @@ class MeshService extends ChangeNotifier {
               ttl: _maxTTL,
             ),
           )
-          .catchError((_) {});
+          .catchError((_) => false);
+    }
   }
 
   void _broadcastNodeSync() {
@@ -826,8 +834,9 @@ class MeshService extends ChangeNotifier {
       content: jsonEncode(_approvedNodes.toList()),
       ttl: _maxTTL,
     );
-    for (var ep in _peerMap.keys)
-      _nearby.sendBytesPayload(ep, packet).catchError((_) {});
+    for (var ep in _peerMap.keys) {
+      _nearby.sendBytesPayload(ep, packet).catchError((_) => false);
+    }
   }
 
   Uint8List _buildPacket({
@@ -864,7 +873,7 @@ class MeshService extends ChangeNotifier {
           ep,
           _buildPacket(type: type, to: to, content: content, ttl: ttl),
         )
-        .catchError((_) {});
+        .catchError((_) => false);
   }
 
   void _setStatus(String s) {

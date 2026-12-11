@@ -9,7 +9,7 @@
 ![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=flat-square&logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?style=flat-square&logo=dart&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-arm64-3DDC84?style=flat-square&logo=android&logoColor=white)
-![Version](https://img.shields.io/badge/version-3.8.2-7C5CFF?style=flat-square)
+![Version](https://img.shields.io/badge/version-3.9.2-7C5CFF?style=flat-square)
 
 </div>
 
@@ -29,6 +29,7 @@ Every phone is both a sender and a relay: the more phones join, the wider the me
 - **Encrypted private traffic** — private mesh payloads are encrypted with a key derived from the room password
 - **Node discovery** — see who is on the mesh and how the network is connected
 - **Crystal-glass dark UI** — deep-space aurora background, frosted glass surfaces, violet-to-coral gradients
+- **Customizable themes** — 6 colour presets (Aurora Violet, Ocean Blue, Emerald Mint, Sunset Coral, Rose Pink, Mono Silver) plus a custom colour slider; applies instantly and is remembered
 - **Jelly + iOS-style spring animations** — squash-and-wobble press feedback, spring pop entrances, slide-in transitions, bouncing scroll
 - **Optimized release build** — arm64-only, minified, resource-shrunk (~18 MB APK)
 
