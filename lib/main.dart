@@ -200,11 +200,12 @@ BoxDecoration _glass({Color? tint, double radius = 20, Color? borderColor}) {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: [
-        Colors.white.withValues(alpha: .12),
-        base.withValues(alpha: .06),
-        Colors.white.withValues(alpha: .02),
+        Colors.white.withValues(alpha: .16),
+        base.withValues(alpha: .05),
+        Colors.white.withValues(alpha: .015),
+        base.withValues(alpha: .09),
       ],
-      stops: const [0, .45, 1],
+      stops: const [0, .35, .72, 1],
     ),
     border: Border.all(
       color: borderColor ?? Colors.white.withValues(alpha: .20),
@@ -216,8 +217,123 @@ BoxDecoration _glass({Color? tint, double radius = 20, Color? borderColor}) {
         blurRadius: 10,
         offset: const Offset(0, 4),
       ),
+      BoxShadow(
+        color: base.withValues(alpha: .10),
+        blurRadius: 16,
+        offset: const Offset(0, 6),
+      ),
     ],
   );
+}
+
+/// CRYSTAL-style optical sheen: a bright dome specular band along the top
+/// edge plus a soft diagonal streak — the liquid-glass look without any
+/// real-time blur, so it stays smooth on every phone.
+class _GlassSheen extends StatelessWidget {
+  final BorderRadius borderRadius;
+  const _GlassSheen({required this.borderRadius});
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 22,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.white.withValues(alpha: .20),
+                      Colors.white.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white.withValues(alpha: .07),
+                      Colors.transparent,
+                      _orange.withValues(alpha: .05),
+                    ],
+                    stops: const [0, .45, 1],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Slow light sweep across the main CTA, like light moving over glass.
+class _ShineSweep extends StatefulWidget {
+  final BorderRadius borderRadius;
+  const _ShineSweep({required this.borderRadius});
+  @override
+  State<_ShineSweep> createState() => _ShineSweepState();
+}
+
+class _ShineSweepState extends State<_ShineSweep>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3400),
+  )..repeat();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ClipRRect(
+        borderRadius: widget.borderRadius,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            final t = Curves.easeInOut.transform(
+              ((_c.value * 1.6) - .3).clamp(0.0, 1.0),
+            );
+            return FractionalTranslation(
+              translation: Offset(-1.2 + 2.4 * t, 0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Colors.transparent,
+                      Colors.white.withValues(alpha: .28),
+                      Colors.transparent,
+                    ],
+                    stops: const [.35, .5, .65],
+                  ),
+                ),
+                child: const SizedBox.expand(),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 /// Aurora crystal background every screen sits on, so the translucent
@@ -380,7 +496,12 @@ class _GlassBar extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
+      child: Stack(
+        children: [
+          Positioned.fill(child: _GlassSheen(borderRadius: borderRadius)),
+          child,
+        ],
+      ),
     );
   }
 }
@@ -602,7 +723,7 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
                       decoration: _glass(tint: _orange, radius: 999),
                       child: Text(
-                        'v3.9.2',
+                        'v3.10.0',
                         style: GoogleFonts.shareTechMono(
                           color: _orange,
                           fontSize: 11,
@@ -767,27 +888,39 @@ class _SetupScreenState extends State<SetupScreen> {
                                 ),
                               ],
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            child: Stack(
+                              alignment: Alignment.center,
                               children: [
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
-                                  child: Text(
-                                    _ctaLabel,
-                                    key: ValueKey(_ctaLabel),
-                                    style: GoogleFonts.oxanium(
-                                      color: Colors.white,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: .4,
-                                    ),
+                                Positioned.fill(
+                                  child: _ShineSweep(
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  color: Colors.white,
-                                  size: 19,
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
+                                      child: Text(
+                                        _ctaLabel,
+                                        key: ValueKey(_ctaLabel),
+                                        style: GoogleFonts.oxanium(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: .4,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Icon(
+                                      Icons.arrow_forward_rounded,
+                                      color: Colors.white,
+                                      size: 19,
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -805,7 +938,7 @@ class _SetupScreenState extends State<SetupScreen> {
                       'Who am I',
                       () => _showInfo(
                         'WHO AM I',
-                        'MeshTalkie v3.8.2\n\nDecentralised offline P2P '
+                        'MeshTalkie v3.10.0\n\nDecentralised offline P2P '
                             'communication over Nearby Connections. '
                             'No internet required.',
                       ),
@@ -2569,74 +2702,81 @@ class _TabItem extends StatelessWidget {
           duration: const Duration(milliseconds: 260),
           curve: Curves.easeOutCubic,
         ),
-        child: AnimatedContainer(
-          duration: Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          decoration: BoxDecoration(
-            gradient: sel
-                ? LinearGradient(
-                    colors: [
-                      _accent.withValues(alpha: .38),
-                      _green.withValues(alpha: .26),
-                    ],
-                  )
-                : null,
-            border: Border.all(
-              color: sel
-                  ? Colors.white.withValues(alpha: .38)
-                  : Colors.transparent,
+        child: AnimatedScale(
+          scale: sel ? 1.05 : 1.0,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutBack,
+          child: AnimatedContainer(
+            duration: Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              gradient: sel
+                  ? LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        _violet.withValues(alpha: .55),
+                        _orange.withValues(alpha: .45),
+                      ],
+                    )
+                  : null,
+              border: Border.all(
+                color: sel
+                    ? Colors.white.withValues(alpha: .38)
+                    : Colors.transparent,
+              ),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: sel
+                  ? [
+                      BoxShadow(
+                        color: _accent.withValues(alpha: .22),
+                        blurRadius: 14,
+                      ),
+                    ]
+                  : null,
             ),
-            borderRadius: BorderRadius.circular(999),
-            boxShadow: sel
-                ? [
-                    BoxShadow(
-                      color: _accent.withValues(alpha: .22),
-                      blurRadius: 14,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(icon, size: 21, color: sel ? Colors.white : _textDim),
+                  ],
+                ),
+                SizedBox(height: 3),
+                Text(
+                  label,
+                  style: GoogleFonts.oxanium(
+                    color: sel ? Colors.white : _textDim,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: .6,
+                  ),
+                ),
+                if (badge > 0) ...[
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
                     ),
-                  ]
-                : null,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Icon(icon, size: 21, color: sel ? Colors.white : _textDim),
+                    decoration: BoxDecoration(
+                      color: badgeColor,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      '$badge',
+                      style: GoogleFonts.oxanium(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ],
-              ),
-              SizedBox(height: 3),
-              Text(
-                label,
-                style: GoogleFonts.oxanium(
-                  color: sel ? Colors.white : _textDim,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: .6,
-                ),
-              ),
-              if (badge > 0) ...[
-                const SizedBox(width: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badgeColor,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    '$badge',
-                    style: GoogleFonts.oxanium(
-                      color: Colors.white,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),

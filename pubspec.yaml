@@ -2,7 +2,7 @@ name: mesh
 description: "MeshTalkie - secure offline P2P mesh chat with crystal glass UI."
 publish_to: 'none'
 
-version: 3.9.2+43
+version: 3.10.0+44
 
 environment:
   sdk: ^3.11.1
